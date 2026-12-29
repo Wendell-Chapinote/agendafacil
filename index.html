@@ -7,6 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="AgendaFácil">
+  <link rel="manifest" href="/manifest.json">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="/icon-192.png">
   <title>AgendaFácil</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <style>
@@ -593,6 +596,10 @@ function esc(str) {
 // Fotos: aceita a foto original do celular (até 25MB só pra não travar o navegador)
 // e comprime/redimensiona antes de enviar, como WhatsApp e Instagram fazem.
 // O servidor ainda impõe um teto fixo de 1MB por arquivo, que ninguém consegue burlar.
+// Está rodando dentro do aplicativo das lojas? (o app adiciona "AgendaFacilApp" ao user-agent)
+const IS_NATIVE=/AgendaFacilApp/i.test(navigator.userAgent);
+// "App" = app das lojas OU site instalado na tela inicial (modo standalone)
+const IS_APP=IS_NATIVE||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||window.navigator.standalone===true;
 // Data/hora atual no fuso de Brasília (independe do relógio/fuso do aparelho)
 function agoraSP(){
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
@@ -671,6 +678,11 @@ const App = {
 
     const hash=location.hash.replace('#','')||'';
     const parts=hash.split('/');
+    // O painel do comerciante só existe no aplicativo. No site comum, o comerciante
+    // entra numa "área do assinante" (assinatura e pagamento). Ver showPainel().
+    const rotaBase=(parts[0]||'').split('?')[0];
+    parts[0]=rotaBase==='assinante'?'painel':rotaBase;
+    this._checkoutRetorno=new URLSearchParams((hash.split('?')[1]||'')).get('checkout');
     if(parts[0]==='agendar'&&parts[1])await this.showAgendarPage(parts[1]);
     else if(parts[0]==='cancelar')await this.showCancelarPage(parts[1]||'');
     else if(parts[0]==='meus-agendamentos')await this.showMeusAgendamentos();
@@ -721,16 +733,18 @@ const App = {
             </div>
           </button>
 
-          <button onclick="App.navigate('login')" style="width:100%;padding:22px 20px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:18px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:14px;">
+          ${IS_APP?`          <button onclick="App.navigate('login')" style="width:100%;padding:22px 20px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:18px;cursor:pointer;text-align:left;display:flex;align-items:center;gap:14px;">
             <div style="font-size:28px;">💈</div>
             <div>
               <div style="font-family:'Syne','Playfair Display',serif;font-size:16px;font-weight:800;color:white;">Sou Comerciante</div>
               <div style="font-size:12px;color:var(--muted);margin-top:2px;">Gerenciar minha barbearia</div>
             </div>
-          </button>
+          </button>`:''}
 
         </div>
 
+        ${IS_APP?'':`<button onclick="App.navigate('login')" style="margin-top:26px;background:none;border:none;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;text-decoration:underline;">Tenho uma barbearia ou salão — área do assinante</button>`}
+        <a href="/privacidade.html" style="margin-top:${IS_APP?'28':'14'}px;color:var(--muted);font-size:11px;text-decoration:underline;">Política de Privacidade</a>
         ${cliente?`
         <button onclick="App.navigate('meus-agendamentos')" style="margin-top:24px;background:none;border:none;color:var(--gold);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;text-decoration:underline;">
           Continuar como ${esc(cliente.nome)} →
@@ -762,6 +776,7 @@ const App = {
   },
 
   botaoGoogleHtml(intent){
+    if(IS_NATIVE)return'';// o Google não permite login dentro de apps com navegador embutido
     return`
     <div style="text-align:center;margin:16px 0;font-size:12px;color:var(--muted);">— ou —</div>
     <button onclick="App.entrarComGoogle('${intent}')" style="width:100%;padding:13px;background:white;border:2px solid var(--border);border-radius:14px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--dark);">
@@ -848,6 +863,7 @@ const App = {
   // ============================================
   async showPainel(dono){
     const negocio=dono.negocio;
+    if(!IS_APP){await this.showAssinanteWeb(dono);return}
 
     // checa status da assinatura antes de liberar o painel
     const assinatura=await DB.getAssinatura(negocio.id);
@@ -870,7 +886,7 @@ const App = {
         ${assinatura&&assinatura.status==='trial'?`
         <div style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.3);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--blue);display:flex;align-items:center;gap:8px;margin-bottom:8px;">
           🎁 Teste grátis até <strong>${new Date(assinatura.proximoVencimento+'T12:00:00').toLocaleDateString('pt-BR')}</strong>
-          <span onclick="App.irParaPaywall('${negocio.id}')" style="cursor:pointer;margin-left:auto;background:rgba(59,130,246,0.2);padding:3px 8px;border-radius:6px;">Assinar agora</span>
+          ${IS_NATIVE?'':`<span onclick="App.irParaPaywall('${negocio.id}')" style="cursor:pointer;margin-left:auto;background:rgba(59,130,246,0.2);padding:3px 8px;border-radius:6px;">Assinar agora</span>`}
         </div>`:''}
         <div style="background:rgba(212,175,55,0.1);border:1px solid rgba(212,175,55,0.3);border-radius:10px;padding:10px 14px;font-size:12px;color:var(--gold);display:flex;align-items:center;gap:8px;">
           🔗 Link: <strong>…/agendar/${negocio.slug}</strong>
@@ -896,6 +912,21 @@ const App = {
   // ---- PAYWALL (tela de planos) ----
   showPaywall(dono,assinatura){
     const negocio=dono.negocio;
+    if(IS_NATIVE){
+      // App da loja: sem preço, sem botão e sem link de pagamento (modelo Netflix)
+      document.getElementById('app').innerHTML=`
+      <div class="app-wrap" style="min-height:100vh;background:var(--dark);">
+        <div style="padding:90px 28px 40px;text-align:center;">
+          <div style="font-size:44px;margin-bottom:14px;">🔒</div>
+          <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:900;color:white;margin-bottom:10px;">${esc(negocio.nome)}</div>
+          <div style="font-size:15px;color:white;font-weight:600;margin-bottom:8px;">Assinatura inativa</div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.6;max-width:300px;margin:0 auto 28px;">Sua conta está sem assinatura ativa. Não é possível assinar por este aplicativo.</div>
+          <button style="background:rgba(255,255,255,.1);border:none;border-radius:8px;padding:10px 18px;font-size:13px;color:#ccc;font-family:'DM Sans',sans-serif;cursor:pointer;" onclick="App.logoutDono()">Sair</button>
+        </div>
+      </div>
+      <div class="toast" id="toast"></div>`;
+      return;
+    }
     const motivo=!assinatura?'Complete sua assinatura para acessar o painel':
       assinatura.status==='atrasado'?'⚠️ Seu último pagamento não foi aprovado':
       assinatura.status==='cancelado'?'Sua assinatura foi cancelada':
@@ -944,6 +975,84 @@ const App = {
       </div>
     </div>
     <div class="toast" id="toast"></div>`;
+  },
+
+  // ---- ÁREA DO ASSINANTE (somente no site) ----
+  // Modelo "Netflix": assinatura, pagamento e cancelamento acontecem aqui, no site.
+  // A agenda em si só é usada no aplicativo.
+  planosCardsHtml(negocioId){
+    return`
+        <div style="font-family:'Playfair Display',serif;font-size:18px;font-weight:700;text-align:center;margin-bottom:20px;">Escolha seu plano</div>
+
+        <div style="background:white;border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:14px;border:2px solid var(--border);">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:6px;">Básico</div>
+          <div style="font-family:'Playfair Display',serif;font-size:28px;font-weight:900;margin-bottom:4px;">R$30<span style="font-size:14px;color:var(--muted);font-weight:400;">/mês</span></div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Ideal pra quem trabalha sozinho</div>
+          <div style="font-size:12px;color:var(--dark);display:flex;flex-direction:column;gap:6px;margin-bottom:16px;">
+            <div>✅ Agendamento online completo</div>
+            <div>✅ 1 profissional</div>
+            <div>✅ Serviços, horários e bloqueios</div>
+          </div>
+          <button class="btn-primary" onclick="App.assinarPlano('${negocioId}','basico',this)">Assinar Básico</button>
+        </div>
+
+        <div style="background:white;border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);border:2px solid var(--gold);position:relative;">
+          <div style="position:absolute;top:-10px;right:16px;background:var(--gold);color:var(--dark);font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;">POPULAR</div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:6px;">Pro</div>
+          <div style="font-family:'Playfair Display',serif;font-size:28px;font-weight:900;margin-bottom:4px;">R$50<span style="font-size:14px;color:var(--muted);font-weight:400;">/mês</span></div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">Pra quem quer crescer com dados de verdade</div>
+          <div style="font-size:12px;color:var(--dark);display:flex;flex-direction:column;gap:6px;margin-bottom:16px;">
+            <div>✅ Tudo do Básico</div>
+            <div>✅ <strong>Profissionais ilimitados</strong></div>
+            <div>✅ <strong>Insights de gestão</strong> — faturamento, taxa de cancelamento, serviço mais popular e mais</div>
+            <div>✅ Exportar relatórios em CSV</div>
+            <div>🔜 Notificações automáticas no WhatsApp</div>
+          </div>
+          <button class="btn-primary" onclick="App.assinarPlano('${negocioId}','pro',this)">Assinar Pro</button>
+        </div>
+
+        <div style="text-align:center;margin-top:20px;font-size:11px;color:var(--muted);">
+          🔒 Pagamento processado com segurança pelo Stripe
+        </div>`;
+  },
+
+  async showAssinanteWeb(dono){
+    const negocio=dono.negocio;
+    this.cache.negocio=negocio;this.cache.negocioId=negocio.id;
+    const assinatura=await DB.getAssinatura(negocio.id);
+    const hoje=agoraSP().data;
+    const trialVenceu=assinatura&&assinatura.status==='trial'&&assinatura.proximoVencimento&&assinatura.proximoVencimento<hoje;
+    const precisaPlano=!assinatura||['cancelado','atrasado'].includes(assinatura.status)||trialVenceu||assinatura.status==='trial';
+    this._billingWeb=true;
+    const resumo=await this.renderAssinatura();
+    this._billingWeb=false;
+    const r=this._checkoutRetorno;
+    document.getElementById('app').innerHTML=`
+    <div class="app-wrap">
+      <div style="background:var(--dark);padding:48px 24px 28px;text-align:center;">
+        <div style="font-size:40px;margin-bottom:10px;">💈</div>
+        <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:900;color:white;margin-bottom:4px;">${esc(negocio.nome)}</div>
+        <div style="font-size:13px;color:var(--muted);">Área do assinante</div>
+        <button style="margin-top:14px;background:rgba(255,255,255,.1);border:none;border-radius:8px;padding:8px 14px;font-size:12px;color:#aaa;font-family:'DM Sans',sans-serif;cursor:pointer;" onclick="App.logoutDono()">Sair</button>
+      </div>
+      <div style="padding:20px 20px 40px;">
+        ${r==='sucesso'?`<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:14px;font-size:13px;color:#065f46;margin-bottom:16px;">✅ Pagamento recebido! Pode levar alguns instantes para a assinatura aparecer como ativa.</div>`:''}
+        ${r==='cancelado'?`<div style="background:#fef3c7;border:1px solid #fde68a;border-radius:12px;padding:14px;font-size:13px;color:#92400e;margin-bottom:16px;">O pagamento não foi concluído. Você pode tentar de novo quando quiser.</div>`:''}
+        <div style="background:var(--white);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:18px;font-size:13px;line-height:1.6;">
+          📱 <b>Para gerenciar sua agenda, abra o aplicativo AgendaFácil</b> no seu celular e entre com este mesmo e-mail e senha.
+        </div>
+        ${resumo}
+        ${precisaPlano?`<div style="margin-top:8px;">${this.planosCardsHtml(negocio.id)}</div>`:''}
+        <div style="text-align:center;margin-top:28px;">
+          <a href="/privacidade.html" style="color:var(--muted);font-size:11px;">Política de Privacidade</a>
+          &nbsp;·&nbsp;
+          <a href="#" onclick="App.excluirMinhaConta();return false;" style="color:var(--muted);font-size:11px;">Excluir minha conta</a>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast"></div>`;
+    history.replaceState(null,'',location.pathname+'#painel');
+    this._checkoutRetorno=null;
   },
 
   async assinarPlano(negocioId,plano,btnEl){
@@ -1389,8 +1498,8 @@ const App = {
         <span style="font-size:20px;">🔒</span>
         <div style="font-family:'Playfair Display',serif;font-size:15px;font-weight:700;color:white;">Limite do plano Básico atingido</div>
       </div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">O plano Básico permite ${LIMITE_BASICO} profissional. Faça upgrade para o Pro e cadastre quantos quiser.</div>
-      <button class="btn-primary" onclick="App.irParaPaywall('${this.cache.negocioId}')">⬆️ Fazer upgrade para o Pro</button>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:14px;">O plano Básico permite ${LIMITE_BASICO} profissional.${IS_NATIVE?'':' Faça upgrade para o Pro e cadastre quantos quiser.'}</div>
+      ${IS_NATIVE?'':`<button class="btn-primary" onclick="App.irParaPaywall('${this.cache.negocioId}')">⬆️ Fazer upgrade para o Pro</button>`}
     </div>`:`
     <div class="add-form">
       <div class="add-form-title">➕ Novo profissional</div>
@@ -1651,7 +1760,7 @@ const App = {
       cancelado:{label:'❌ Assinatura cancelada',color:'var(--muted)',bg:'var(--gray)'},
     }[assinatura.status]||{label:assinatura.status,color:'var(--muted)',bg:'var(--gray)'};
 
-    const planoInfo=assinatura.plano?PLANOS[assinatura.plano]:null;
+    const planoInfo=assinatura.plano?(IS_NATIVE?{nome:PLANOS[assinatura.plano].nome,preco:'ativo'}:PLANOS[assinatura.plano]):null;
     const dataFmt=assinatura.proximoVencimento?new Date(assinatura.proximoVencimento+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'}):'-';
 
     let acaoHtml='';
@@ -1668,12 +1777,13 @@ const App = {
         </div>
         <button class="btn-primary" onclick="App.reativarMinhaAssinatura('${negocio.id}',this)">↩️ Reativar assinatura</button>`;
     }else if(assinatura.status==='trial'||assinatura.status==='atrasado'||assinatura.status==='cancelado'){
-      acaoHtml=`<button class="btn-primary" onclick="App.irParaPaywall('${negocio.id}')">Ver planos disponíveis</button>`;
+      acaoHtml=this._billingWeb?'':`<button class="btn-primary" onclick="App.irParaPaywall('${negocio.id}')">Ver planos disponíveis</button>`;
     }
 
     // troca de plano — só faz sentido com assinatura paga e ativa
     let trocaPlanoHtml='';
-    if(assinatura.status==='ativo'&&assinatura.temAssinaturaStripe&&assinatura.plano){
+    if(IS_NATIVE)acaoHtml='';   // app da loja: somente leitura, sem ações de pagamento
+    if(!IS_NATIVE&&assinatura.status==='ativo'&&assinatura.temAssinaturaStripe&&assinatura.plano){
       if(assinatura.plano==='basico'){
         trocaPlanoHtml=`
         <div class="add-form">
@@ -1698,12 +1808,10 @@ const App = {
           <div style="font-size:13px;font-weight:700;color:${statusInfo.color};">${statusInfo.label}</div>
         </div>
         <div class="summary-row" style="border-bottom:1px solid var(--border);"><span class="summary-lbl" style="color:var(--muted);">Plano</span><span style="font-weight:600;">${planoInfo?planoInfo.nome+' — '+planoInfo.preco:'Nenhum (teste grátis)'}</span></div>
-        <div class="summary-row" style="border-bottom:none;"><span class="summary-lbl" style="color:var(--muted);">${assinatura.status==='cancelamento_agendado'?'Acesso até':'Próxima cobrança'}</span><span style="font-weight:600;">${dataFmt}</span></div>
+        <div class="summary-row" style="border-bottom:none;"><span class="summary-lbl" style="color:var(--muted);">${assinatura.status==='cancelamento_agendado'?'Acesso até':(IS_NATIVE?'Válido até':'Próxima cobrança')}</span><span style="font-weight:600;">${dataFmt}</span></div>
       </div>
       ${trocaPlanoHtml}
-      <div class="add-form">
-        ${acaoHtml}
-      </div>`;
+      ${acaoHtml?`<div class="add-form">${acaoHtml}</div>`:''}`;
   },
 
   async trocarMeuPlano(negocioId,novoPlano,btnEl){
@@ -1720,12 +1828,19 @@ const App = {
     }else{
       this.showToast('✅ Mudança agendada! Vale a partir do fim do período atual.');
     }
-    document.getElementById('painel-content').innerHTML=await this.renderAssinatura();
+    await this.atualizarAssinaturaView();
+  },
+
+  async atualizarAssinaturaView(){
+    if(!IS_APP){const dono=await DB.getDonoAtual();if(dono)await this.showAssinanteWeb(dono);return}
+    const c=document.getElementById('painel-content');
+    if(c)c.innerHTML=await this.renderAssinatura();
   },
 
   async irParaPaywall(negocioId){
     const dono=await DB.getDonoAtual();
     if(!dono){this.navigate('login');return}
+    if(!IS_APP){await this.showAssinanteWeb(dono);return}
     const assinatura=await DB.getAssinatura(negocioId);
     this.showPaywall(dono,assinatura);
   },
@@ -1736,7 +1851,7 @@ const App = {
     const result=await DB.cancelarAssinatura(negocioId,false);
     if(result.error){this.showToast('⚠️ '+result.error);btnEl.textContent='Cancelar assinatura';btnEl.disabled=false;return}
     this.showToast('✅ Assinatura cancelada. Acesso continua até o fim do período.');
-    document.getElementById('painel-content').innerHTML=await this.renderAssinatura();
+    await this.atualizarAssinaturaView();
   },
 
   async reativarMinhaAssinatura(negocioId,btnEl){
@@ -1744,7 +1859,7 @@ const App = {
     const result=await DB.cancelarAssinatura(negocioId,true);
     if(result.error){this.showToast('⚠️ '+result.error);btnEl.textContent='↩️ Reativar assinatura';btnEl.disabled=false;return}
     this.showToast('✅ Assinatura reativada!');
-    document.getElementById('painel-content').innerHTML=await this.renderAssinatura();
+    await this.atualizarAssinaturaView();
   },
 
   // ---- INSIGHTS DE GESTÃO (só Pro) ----
@@ -1753,9 +1868,9 @@ const App = {
       return`
       <div class="add-form" style="background:linear-gradient(135deg,#1a1a1a,#2a2a2a);text-align:center;padding:32px 20px;">
         <div style="font-size:36px;margin-bottom:12px;">📊</div>
-        <div style="font-family:'Playfair Display',serif;font-size:17px;font-weight:700;color:white;margin-bottom:8px;">Insights de Gestão é exclusivo do Pro</div>
+        <div style="font-family:'Playfair Display',serif;font-size:17px;font-weight:700;color:white;margin-bottom:8px;">Insights de Gestão não está disponível no seu plano</div>
         <div style="font-size:12px;color:var(--muted);margin-bottom:18px;line-height:1.6;">Veja faturamento do mês, serviço mais popular, taxa de cancelamento e muito mais — tudo automático.</div>
-        <button class="btn-primary" onclick="App.irParaPaywall('${this.cache.negocioId}')">⬆️ Fazer upgrade para o Pro</button>
+        ${IS_NATIVE?'':`<button class="btn-primary" onclick="App.irParaPaywall('${this.cache.negocioId}')">⬆️ Fazer upgrade para o Pro</button>`}
       </div>`;
     }
 
@@ -1914,6 +2029,12 @@ const App = {
         </div>
         <button class="btn-primary" onclick="App.copyLink('${negocio.slug}')" style="margin-top:10px;">📋 Copiar link</button>
         <button onclick="App.showAgendarPage('${negocio.slug}')" style="width:100%;margin-top:8px;padding:12px;background:transparent;border:2px solid var(--border);border-radius:12px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:600;cursor:pointer;">👁️ Ver como cliente</button>
+      </div>
+
+      <div class="add-form" style="border:1px solid #fecaca;">
+        <div class="add-form-title" style="color:var(--red);">🗑️ Excluir conta</div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px;">Apaga sua barbearia, agendamentos e dados, e encerra a assinatura. Não pode ser desfeito.</div>
+        <button onclick="App.excluirMinhaConta()" style="width:100%;padding:12px;background:transparent;border:2px solid var(--red);border-radius:12px;color:var(--red);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;">Excluir minha conta</button>
       </div>`;
   },
 
@@ -2266,7 +2387,8 @@ const App = {
               </button>
               <div id="cliente-menu-dropdown" style="display:none;position:absolute;top:calc(100% + 6px);right:0;background:white;border-radius:12px;box-shadow:var(--shadow-lg);overflow:hidden;min-width:190px;z-index:20;">
                 <div onclick="App.navigate('meus-agendamentos')" style="padding:13px 16px;font-size:13px;font-weight:600;color:var(--dark);cursor:pointer;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);">📋 Meus agendamentos</div>
-                <div onclick="App.logoutCliente('${slug}')" style="padding:13px 16px;font-size:13px;font-weight:600;color:var(--red);cursor:pointer;display:flex;align-items:center;gap:8px;">🚪 Sair da conta</div>
+                <div onclick="App.excluirMinhaConta()" style="padding:13px 16px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);">🗑️ Excluir minha conta</div>
+              <div onclick="App.logoutCliente('${slug}')" style="padding:13px 16px;font-size:13px;font-weight:600;color:var(--red);cursor:pointer;display:flex;align-items:center;gap:8px;">🚪 Sair da conta</div>
               </div>
             </div>
           </div>
@@ -2325,6 +2447,22 @@ const App = {
     this.renderCalendar();
   },
 
+  // Excluir a própria conta (exigido pela Google Play)
+  async excluirMinhaConta(){
+    if(!confirm('Excluir sua conta?\n\nIsso apaga seus dados e não pode ser desfeito.'))return;
+    if(!confirm('Tem certeza? Esta é a última confirmação.'))return;
+    this.showToast('⏳ Excluindo conta...');
+    try{
+      const {data:{session}}=await sb.auth.getSession();
+      if(!session){this.showToast('⚠️ Faça login novamente');return}
+      const r=await fetch('/api/delete-account',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token}});
+      if(!r.ok)throw new Error();
+      await sb.auth.signOut();
+      alert('Sua conta foi excluída.');
+      location.href=location.pathname;
+    }catch(e){this.showToast('⚠️ Não foi possível excluir. Tente novamente.')}
+  },
+
   async logoutCliente(slug){
     await DB.logout();
     if(slug)this.showClienteLogin(slug);
@@ -2354,6 +2492,7 @@ const App = {
             </button>
             <div id="cliente-menu-dropdown" style="display:none;position:absolute;top:calc(100% + 6px);right:0;background:white;border-radius:12px;box-shadow:var(--shadow-lg);overflow:hidden;min-width:190px;z-index:20;">
               <div onclick="App.navigate('')" style="padding:13px 16px;font-size:13px;font-weight:600;color:var(--dark);cursor:pointer;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);">🏠 Início</div>
+              <div onclick="App.excluirMinhaConta()" style="padding:13px 16px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border);">🗑️ Excluir minha conta</div>
               <div onclick="App.logoutCliente('')" style="padding:13px 16px;font-size:13px;font-weight:600;color:var(--red);cursor:pointer;display:flex;align-items:center;gap:8px;">🚪 Sair da conta</div>
             </div>
           </div>
