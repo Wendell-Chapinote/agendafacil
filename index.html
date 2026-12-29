@@ -1187,15 +1187,28 @@ const App = {
     const hoje=agoraSP().data;
     const amanha=new Date(hoje+'T12:00:00');amanha.setDate(amanha.getDate()+1);
     const amanhaStr=amanha.toISOString().split('T')[0];
+    const dataFmt=new Date(ag.data+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
     let quando;
-    if(ag.data===hoje)quando='hoje';
-    else if(ag.data===amanhaStr)quando='amanhã';
-    else quando='dia '+new Date(ag.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long'});
-    const nome=(ag.clienteNome||'').split(' ')[0];
+    if(ag.data===hoje)quando='Hoje, às '+ag.hora;
+    else if(ag.data===amanhaStr)quando='Amanhã, às '+ag.hora;
+    else quando=dataFmt.charAt(0).toUpperCase()+dataFmt.slice(1)+', às '+ag.hora;
+    const nome=(ag.clienteNome||'').trim().split(' ')[0];
     const negocio=this.cache.negocio?this.cache.negocio.nome:'';
-    const msg=`Olá, ${nome}! 👋 Passando para lembrar do seu horário ${quando} às ${ag.hora}`+
-      `${s?' ('+s.nome+')':''}${p?' com '+p.nome:''}${negocio?' na '+negocio:''}. `+
-      `Posso confirmar sua presença? Se precisar remarcar ou cancelar, é só me avisar. 😊`;
+    // sem emojis: o WhatsApp Web exibe "�" em emojis enviados por link
+    const linhas=[
+      `Olá, ${nome}! Tudo bem?`,
+      '',
+      `Aqui é da *${negocio}*. Passando para lembrar do seu horário:`,
+      '',
+      `*${quando}*`,
+      s?`Serviço: ${s.nome}`:null,
+      p?`Profissional: ${p.nome}`:null,
+      '',
+      'Pode confirmar sua presença? Se precisar remarcar ou cancelar, é só me avisar por aqui.',
+      '',
+      'Obrigado!'
+    ].filter(l=>l!==null);
+    const msg=linhas.join('\n');
     window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank','noopener');
   },
 
