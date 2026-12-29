@@ -120,6 +120,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--dark);min
 .success-wrap{display:none;position:fixed;inset:0;background:var(--bg);z-index:100;flex-direction:column;align-items:center;justify-content:center;padding:40px 28px;text-align:center;overflow-y:auto}
 .success-wrap.show{display:flex}
 .success-icon{width:80px;height:80px;background:linear-gradient(135deg,var(--gold),var(--gold-light));border-radius:24px;display:flex;align-items:center;justify-content:center;font-size:36px;margin-bottom:24px;box-shadow:0 8px 32px rgba(212,175,55,.3)}
+.success-icon{animation:popIn .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes popIn{0%{transform:scale(0);opacity:0}100%{transform:scale(1);opacity:1}}
+.success-when{background:var(--dark);color:#fff;border-radius:14px;padding:14px 18px;width:100%;margin-bottom:16px;font-family:'Playfair Display',serif;font-size:18px;font-weight:700;line-height:1.4}
+.success-when small{display:block;font-family:'DM Sans',sans-serif;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--gold);margin-bottom:4px}
 .success-title{font-family:'Playfair Display',serif;font-size:28px;font-weight:900;margin-bottom:8px}
 .success-sub{font-size:14px;color:var(--muted);line-height:1.6;margin-bottom:28px}
 .success-card{background:var(--white);border-radius:var(--radius);padding:20px;width:100%;text-align:left;box-shadow:var(--shadow);margin-bottom:20px}
@@ -2261,8 +2265,9 @@ const App = {
       <div class="sticky-btn"><button class="btn-primary" id="btn-confirmar-ag" onclick="App.confirmarAgendamento()">✓ Confirmar Agendamento</button></div>
       <div class="success-wrap" id="success-wrap">
         <div class="success-icon">✅</div>
-        <div class="success-title">Agendado!</div>
-        <div class="success-sub">Seu horário foi reservado com sucesso.</div>
+        <div class="success-title">Agendamento confirmado!</div>
+        <div class="success-sub">Pronto! Seu horário está reservado.<br>Tire um print desta tela ou guarde o código abaixo.</div>
+        <div class="success-when" id="success-when"></div>
         <div class="success-card" id="success-card"></div>
         <button class="btn-secondary" onclick="App.resetAgendar()" style="width:100%;">← Fazer novo agendamento</button>
       </div>
@@ -2535,6 +2540,10 @@ const App = {
     }
   },
 
+  notificar(agendamentoId,tipo,codigo){
+    try{DB.notificar(agendamentoId,tipo,codigo)}catch(e){}
+  },
+
   async _confirmarAgendamentoInterno(){
     const clienteSession=this.currentCliente;
     if(!clienteSession){this.showToast('⚠️ Faça login para agendar');return}
@@ -2566,6 +2575,8 @@ const App = {
 
     const d=new Date(this.selectedData+'T12:00:00');
     const fmt=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+    const sw0=document.getElementById('success-when');
+    if(sw0)sw0.innerHTML=`<small>${esc(this.currentNegocio.nome||'')}</small>${fmt} às ${this.selectedHora}`;
     document.getElementById('success-card').innerHTML=`
       <div class="success-row"><span class="s-icon">👤</span><div><div class="s-lbl">Cliente</div><div class="s-val">${esc(clienteSession.nome)}</div></div></div>
       <div class="success-row"><span class="s-icon">✂️</span><div><div class="s-lbl">Serviço</div><div class="s-val">${this.selectedServico.nome}</div></div></div>
@@ -2580,7 +2591,6 @@ const App = {
       <button onclick="App.navigate('cancelar/${codigo}')" style="width:100%;margin-top:12px;padding:12px;background:transparent;border:2px solid var(--border);border-radius:12px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);">Precisa cancelar? Clique aqui</button>`;
     document.getElementById('success-wrap').classList.add('show');
     const sw=document.getElementById('success-wrap');if(sw)sw.scrollTop=0;
-    this.showToast('✅ Agendamento confirmado!');
   },
 
   // ============================================
