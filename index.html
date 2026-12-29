@@ -2347,7 +2347,17 @@ const App = {
         </div>
         <div style="font-size:12px;color:var(--muted);">👤 ${esc(clienteSession.nome)}</div>
       </div>
-      <div style="padding:20px;padding-bottom:40px;" id="meus-ag-content">
+      <div style="padding:20px;padding-bottom:0;">
+        <div style="background:var(--white);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);margin-bottom:18px;">
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--gold);margin-bottom:6px;">🔗 Agendar em uma barbearia</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.5;">Cole abaixo o link que a barbearia te enviou.</div>
+          <div style="display:flex;gap:8px;">
+            <input class="form-input no-icon" id="link-barbearia" type="url" inputmode="url" placeholder="Cole o link aqui" style="flex:1;min-width:0;" onkeydown="if(event.key==='Enter')App.abrirLinkBarbearia()">
+            <button class="btn-sm" style="background:var(--dark);color:white;border:none;padding:0 16px;border-radius:10px;font-weight:700;" onclick="App.abrirLinkBarbearia()">Ir</button>
+          </div>
+        </div>
+      </div>
+      <div style="padding:0 20px 40px;" id="meus-ag-content">
         <div class="loading">Carregando...</div>
       </div>
     </div>
@@ -2357,6 +2367,19 @@ const App = {
     const todayStr=agoraSP().data;
     const html=await this.renderMeusAgendamentosLista(ags,todayStr);
     document.getElementById('meus-ag-content').innerHTML=html;
+  },
+
+  // Cliente cola o link (ou só o código) da barbearia e vai direto para o agendamento
+  abrirLinkBarbearia(){
+    const el=document.getElementById('link-barbearia');
+    const txt=(el?el.value:'').trim();
+    if(!txt){this.showToast('⚠️ Cole o link da barbearia');return}
+    let slug='';
+    const m=txt.match(/agendar\/([a-z0-9-]+)/i);
+    if(m)slug=m[1];
+    else if(/^[a-z0-9-]+$/i.test(txt))slug=txt;
+    if(!slug){this.showToast('⚠️ Link inválido. Peça o link novamente à barbearia.');return}
+    this.navigate('agendar/'+slug.toLowerCase());
   },
 
   async renderMeusAgendamentosLista(ags,todayStr){
