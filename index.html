@@ -2258,7 +2258,7 @@ const App = {
           </div>
         </div>
       </div>
-      <div class="sticky-btn"><button class="btn-primary" onclick="App.confirmarAgendamento()">✓ Confirmar Agendamento</button></div>
+      <div class="sticky-btn"><button class="btn-primary" id="btn-confirmar-ag" onclick="App.confirmarAgendamento()">✓ Confirmar Agendamento</button></div>
       <div class="success-wrap" id="success-wrap">
         <div class="success-icon">✅</div>
         <div class="success-title">Agendado!</div>
@@ -2519,6 +2519,23 @@ const App = {
   },
 
   async confirmarAgendamento(){
+    if(this._confirmando)return;
+    this._confirmando=true;
+    const btn=document.getElementById('btn-confirmar-ag');
+    if(btn){btn.disabled=true;btn.textContent='⏳ Confirmando...'}
+    try{
+      await this._confirmarAgendamentoInterno();
+    }catch(e){
+      console.error('Erro ao confirmar agendamento:',e);
+      this.showToast('⚠️ Erro ao agendar: '+(e&&e.message?e.message:'tente novamente'));
+    }finally{
+      this._confirmando=false;
+      const b=document.getElementById('btn-confirmar-ag');
+      if(b){b.disabled=false;b.textContent='✓ Confirmar Agendamento'}
+    }
+  },
+
+  async _confirmarAgendamentoInterno(){
     const clienteSession=this.currentCliente;
     if(!clienteSession){this.showToast('⚠️ Faça login para agendar');return}
     if(!this.selectedServico){this.showToast('⚠️ Escolha um serviço');return}
@@ -2544,7 +2561,7 @@ const App = {
       clienteTel:clienteSession.tel,clienteEmail:clienteSession.email,servicoId:this.selectedServico.id,
       profissionalId:this.selectedProfissional.id,data:this.selectedData,hora:this.selectedHora,codigo
     });
-    if(result.error){this.showToast('⚠️ Erro ao agendar. Tente novamente.');return}
+    if(result.error){console.error('insert agendamento:',result.error);this.showToast('⚠️ Erro ao agendar: '+result.error);return}
     this.notificar(result.ag.id,'nova_reserva');
 
     const d=new Date(this.selectedData+'T12:00:00');
@@ -2562,6 +2579,8 @@ const App = {
       </div>
       <button onclick="App.navigate('cancelar/${codigo}')" style="width:100%;margin-top:12px;padding:12px;background:transparent;border:2px solid var(--border);border-radius:12px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:pointer;color:var(--muted);">Precisa cancelar? Clique aqui</button>`;
     document.getElementById('success-wrap').classList.add('show');
+    const sw=document.getElementById('success-wrap');if(sw)sw.scrollTop=0;
+    this.showToast('✅ Agendamento confirmado!');
   },
 
   // ============================================
