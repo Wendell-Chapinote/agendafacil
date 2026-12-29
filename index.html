@@ -1006,20 +1006,24 @@ const App = {
         <button onclick="App.setAgendaView('lista')" style="flex:1;padding:10px;border-radius:10px;border:none;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;background:${modo==='lista'?'var(--dark)':'var(--white)'};color:${modo==='lista'?'white':'var(--muted)'};box-shadow:var(--shadow);">📋 Lista</button>
         <button onclick="App.setAgendaView('dia')" style="flex:1;padding:10px;border-radius:10px;border:none;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;background:${modo==='dia'?'var(--dark)':'var(--white)'};color:${modo==='dia'?'white':'var(--muted)'};box-shadow:var(--shadow);">🕐 Visão do Dia</button>
       </div>`;
-    if(modo==='dia')return toggle+this.renderAgendaDia();
+    const avisoAuto=`<div style="background:var(--white);border:1px dashed var(--gold);border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:12px;color:var(--muted);line-height:1.5;">💬 Use <b>Lembrar cliente</b> para avisar pelo seu WhatsApp. <b style="color:var(--gold);">⏰ Lembrete automático: em breve!</b></div>`;
+    if(modo==='dia')return toggle+avisoAuto+this.renderAgendaDia();
 
     const today=agoraSP().data;
     const ags=this.cache.agendamentos.filter(a=>a.data>=today).sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
-    if(!ags.length)return toggle+`<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">Nenhum agendamento ainda.<br>Compartilhe seu link com os clientes!</div></div>`;
-    return toggle+ags.map(ag=>{
+    if(!ags.length)return toggle+avisoAuto+`<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">Nenhum agendamento ainda.<br>Compartilhe seu link com os clientes!</div></div>`;
+    return toggle+avisoAuto+ags.map(ag=>{
       const s=this.cache.servicos.find(x=>x.id===ag.servicoId);
       const p=this.cache.profissionais.find(x=>x.id===ag.profissionalId);
       const df=new Date(ag.data+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'});
       const actions=ag.status==='pendente'?`
         <button class="btn-sm btn-confirm-ag" onclick="App.updateAg('${ag.id}','confirmado')">✓ Confirmar</button>
+        <button class="btn-sm" style="background:#25D366;border:none;color:white;" onclick="App.lembrarCliente('${ag.id}')">💬 Lembrar cliente</button>
+
         <button class="btn-sm btn-cancel-ag" onclick="App.updateAg('${ag.id}','cancelado')">✕ Cancelar</button>
         <button class="btn-sm" style="background:transparent;border:1px solid #aaa;color:#888;margin-top:4px;" onclick="App.bloquearClienteDeAg('${ag.id}')">🚫 Bloquear</button>`
       :ag.status==='confirmado'?`
+        <button class="btn-sm" style="background:#25D366;border:none;color:white;" onclick="App.lembrarCliente('${ag.id}')">💬 Lembrar cliente</button>
         <button class="btn-sm btn-cancel-ag" onclick="App.updateAg('${ag.id}','cancelado')">✕ Cancelar</button>
         <button class="btn-sm" style="background:transparent;border:1px solid #aaa;color:#888;" onclick="App.bloquearClienteDeAg('${ag.id}')">🚫 Bloquear</button>`
       :'';
@@ -1122,6 +1126,7 @@ const App = {
               <div style="font-size:13px;font-weight:700;">${ocupado.ag.clienteNome}</div>
               <div style="font-size:11px;color:var(--muted);">✂️ ${ocupado.servico?ocupado.servico.nome:'-'} · ${ocupado.servico?ocupado.servico.duracao:30}min · ${ocupado.ag.status}</div>
             </div>
+            <button onclick="App.lembrarCliente('${ocupado.ag.id}')" title="Lembrar cliente pelo WhatsApp" style="flex-shrink:0;background:#25D366;border:none;color:white;border-radius:10px;padding:8px 10px;font-size:14px;cursor:pointer;">💬</button>
           </div>`);
         }else{
           // continuação do mesmo atendimento — mostra faixa mais fina ao invés de sumir
@@ -1168,6 +1173,30 @@ const App = {
     await this.refreshPainelContent();
     document.getElementById('painel-content').innerHTML=this.renderAgenda();
     this.showToast(status==='confirmado'?'✅ Confirmado!':(status==='cancelado'?'❌ Cancelado':''));
+  },
+
+  // Abre o WhatsApp do barbeiro com a mensagem de lembrete já pronta
+  lembrarCliente(agId){
+    const ag=this.cache.agendamentos.find(a=>a.id===agId);
+    if(!ag)return;
+    let tel=String(ag.clienteTel||'').replace(/\D/g,'');
+    if(tel.length<10){this.showToast('⚠️ Este cliente não tem telefone válido cadastrado');return}
+    if(!tel.startsWith('55')&&tel.length<=11)tel='55'+tel;
+    const s=this.cache.servicos.find(x=>x.id===ag.servicoId);
+    const p=this.cache.profissionais.find(x=>x.id===ag.profissionalId);
+    const hoje=agoraSP().data;
+    const amanha=new Date(hoje+'T12:00:00');amanha.setDate(amanha.getDate()+1);
+    const amanhaStr=amanha.toISOString().split('T')[0];
+    let quando;
+    if(ag.data===hoje)quando='hoje';
+    else if(ag.data===amanhaStr)quando='amanhã';
+    else quando='dia '+new Date(ag.data+'T12:00:00').toLocaleDateString('pt-BR',{day:'numeric',month:'long'});
+    const nome=(ag.clienteNome||'').split(' ')[0];
+    const negocio=this.cache.negocio?this.cache.negocio.nome:'';
+    const msg=`Olá, ${nome}! 👋 Passando para lembrar do seu horário ${quando} às ${ag.hora}`+
+      `${s?' ('+s.nome+')':''}${p?' com '+p.nome:''}${negocio?' na '+negocio:''}. `+
+      `Posso confirmar sua presença? Se precisar remarcar ou cancelar, é só me avisar. 😊`;
+    window.open('https://wa.me/'+tel+'?text='+encodeURIComponent(msg),'_blank','noopener');
   },
 
   async bloquearClienteDeAg(agId){
