@@ -593,6 +593,11 @@ function esc(str) {
 // Fotos: aceita a foto original do celular (até 25MB só pra não travar o navegador)
 // e comprime/redimensiona antes de enviar, como WhatsApp e Instagram fazem.
 // O servidor ainda impõe um teto fixo de 1MB por arquivo, que ninguém consegue burlar.
+// Data/hora atual no fuso de Brasília (independe do relógio/fuso do aparelho)
+function agoraSP(){
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+  return {data:`${p.year}-${p.month}-${p.day}`,min:(+p.hour)*60+(+p.minute)};
+}
 const MAX_FOTO_ORIGINAL_MB = 25;
 const MAX_FOTO_ENVIADA_KB = 900;
 const LADO_MAX_PERFIL = 512;   // logo e foto de profissional
@@ -846,7 +851,7 @@ const App = {
 
     // checa status da assinatura antes de liberar o painel
     const assinatura=await DB.getAssinatura(negocio.id);
-    const hoje=new Date().toISOString().split('T')[0];
+    const hoje=agoraSP().data;
     const venceu=assinatura&&assinatura.proximoVencimento&&assinatura.proximoVencimento<hoje;
     const bloqueado=!assinatura||assinatura.status==='cancelado'||assinatura.status==='atrasado'||(assinatura.status==='trial'&&venceu);
     if(bloqueado){
@@ -1003,7 +1008,7 @@ const App = {
       </div>`;
     if(modo==='dia')return toggle+this.renderAgendaDia();
 
-    const today=new Date().toISOString().split('T')[0];
+    const today=agoraSP().data;
     const ags=this.cache.agendamentos.filter(a=>a.data>=today).sort((a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora));
     if(!ags.length)return toggle+`<div class="empty-state"><div class="empty-icon">📅</div><div class="empty-text">Nenhum agendamento ainda.<br>Compartilhe seu link com os clientes!</div></div>`;
     return toggle+ags.map(ag=>{
@@ -1034,7 +1039,7 @@ const App = {
 
   setAgendaView(modo){
     this.agendaViewMode=modo;
-    if(modo==='dia'&&!this.agendaDiaData)this.agendaDiaData=new Date().toISOString().split('T')[0];
+    if(modo==='dia'&&!this.agendaDiaData)this.agendaDiaData=agoraSP().data;
     document.getElementById('painel-content').innerHTML=this.renderAgenda();
   },
 
@@ -1042,7 +1047,7 @@ const App = {
   renderAgendaDia(){
     const profs=this.cache.profissionais;
     if(!profs.length)return`<div class="empty-state"><div class="empty-icon">👤</div><div class="empty-text">Cadastre um profissional primeiro</div></div>`;
-    if(!this.agendaDiaData)this.agendaDiaData=new Date().toISOString().split('T')[0];
+    if(!this.agendaDiaData)this.agendaDiaData=agoraSP().data;
     if(!this.agendaDiaProf||!profs.some(p=>p.id===this.agendaDiaProf))this.agendaDiaProf=profs[0].id;
 
     const data=this.agendaDiaData;
@@ -1510,7 +1515,7 @@ const App = {
       <div class="add-form">
         <div class="add-form-title">📵 Bloquear data específica</div>
         <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Use para folgas, férias ou imprevistos deste profissional</div>
-        <div class="form-group"><input class="form-input no-icon" type="date" id="bloquear-data" min="${new Date().toISOString().split('T')[0]}"></div>
+        <div class="form-group"><input class="form-input no-icon" type="date" id="bloquear-data" min="${agoraSP().data}"></div>
         <button class="btn-primary" onclick="App.bloquearData()">Bloquear esta data</button>
         <div class="section-divider"></div>
         <div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">Datas bloqueadas</div>
@@ -2320,7 +2325,7 @@ const App = {
     <div class="toast" id="toast"></div>`;
 
     const ags=(await DB.getAgendamentosByCliente(clienteSession.id)).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));
-    const todayStr=new Date().toISOString().split('T')[0];
+    const todayStr=agoraSP().data;
     const html=await this.renderMeusAgendamentosLista(ags,todayStr);
     document.getElementById('meus-ag-content').innerHTML=html;
   },
@@ -2379,7 +2384,7 @@ const App = {
     this.notificar(agId,'cancelado_pelo_cliente');
     const clienteSession=await DB.getClienteAtual();
     const ags=(await DB.getAgendamentosByCliente(clienteSession.id)).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));
-    const todayStr=new Date().toISOString().split('T')[0];
+    const todayStr=agoraSP().data;
     document.getElementById('meus-ag-content').innerHTML=await this.renderMeusAgendamentosLista(ags,todayStr);
     this.showToast('✅ Agendamento cancelado!');
   },
@@ -2443,7 +2448,7 @@ const App = {
     const mNames=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
     const firstDay=new Date(year,month,1).getDay();
     const daysInMonth=new Date(year,month+1,0).getDate();
-    const todayStr=now.toISOString().split('T')[0];
+    const todayStr=agoraSP().data;
     const labels=['D','S','T','Q','Q','S','S'];
     let days=labels.map(l=>`<div class="cal-daylbl">${l}</div>`).join('');
     for(let i=0;i<firstDay;i++)days+=`<div class="cal-day empty"></div>`;
@@ -2503,7 +2508,11 @@ const App = {
     const duracao=this.selectedServico?this.selectedServico.duracao:30;
     const slots=this.gerarSlots(dayConfig.inicio,dayConfig.fim,duracao,dayConfig.almoco);
     const ocupados=await DB.getHorariosOcupados(this.currentNegocio.id,this.selectedProfissional.id,this.selectedData);
-    grid.innerHTML=slots.map(hora=>{
+    const ag0=agoraSP();
+    const ehHoje=this.selectedData===ag0.data;
+    const livres=slots.filter(hora=>{const [a,b]=hora.split(':').map(Number);return !(ehHoje&&a*60+b<=ag0.min)});
+    if(this.selectedHora&&!livres.includes(this.selectedHora)){this.selectedHora=null;const rh=document.getElementById('res-hora');if(rh)rh.textContent='—'}
+    grid.innerHTML=livres.map(hora=>{
       const [hh,mm]=hora.split(':').map(Number);
       const slotIni=hh*60+mm;
       const slotFim=slotIni+duracao;
@@ -2511,7 +2520,7 @@ const App = {
       const sel=hora===this.selectedHora;
       return`<div class="time-slot ${busy?'busy':sel?'selected':''}" ${!busy?`onclick="App.selectHora('${hora}')"`:''}>${hora}</div>`;
     }).join('');
-    if(!slots.length)grid.innerHTML='<div style="grid-column:span 4;font-size:13px;color:var(--muted);padding:8px;">Sem horários disponíveis neste dia.</div>';
+    if(!livres.length)grid.innerHTML='<div style="grid-column:span 4;font-size:13px;color:var(--muted);padding:8px;">Sem horários disponíveis neste dia.</div>';
   },
 
   selectHora(hora){
@@ -2554,6 +2563,12 @@ const App = {
     if(!this.selectedData){this.showToast('⚠️ Escolha uma data');return}
     if(!this.selectedHora){this.showToast('⚠️ Escolha um horário');return}
 
+    const agF=agoraSP();
+    const [pH,pM]=this.selectedHora.split(':').map(Number);
+    if(this.selectedData<agF.data||(this.selectedData===agF.data&&pH*60+pM<=agF.min)){
+      this.showToast('⚠️ Esse horário já passou. Escolha outro.');
+      this.selectedHora=null;this.refreshHorarios();return;
+    }
     // checagem final de ocupação (evita conflito de dois clientes agendando ao mesmo tempo)
     const ocupadosFinal=await DB.getHorariosOcupados(this.currentNegocio.id,this.selectedProfissional.id,this.selectedData);
     const [selH,selM]=this.selectedHora.split(':').map(Number);
@@ -2638,7 +2653,7 @@ const App = {
     const p=profs.find(x=>x.id===ag.profissionalId);
     const d=new Date(ag.data+'T12:00:00');
     const fmt=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
-    const isPast=ag.data<new Date().toISOString().split('T')[0];
+    const isPast=ag.data<agoraSP().data;
     return`
       <div style="background:var(--white);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:20px;">
         <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--gold);margin-bottom:14px;">📋 Detalhes do agendamento</div>
